@@ -1745,6 +1745,48 @@ function drawSceneBase() {
   g.restore();
   if(curl)drawCorner(curl);
 }
+// An opening drawing, independent of the live tear, its material and its audio.
+// Both ends sit on the stock edge so the exact gesture can be copied.
+const hintScale=.9;
+const hintLine=Array.from({length:97},(_,i)=>{
+  const a=(i/48-1)*2.69;
+  const depth=(cos(a)-cos(2.69))/(1-cos(2.69));
+  const dx=.516*sin(a)*(1+.028*cos(3*a))+.023*depth*sin(4*a+.5);
+  return [PW*.416+hintScale*dx,PH-hintScale*1.165*depth*(1+.022*sin(3*a-.42))];
+});
+const stillHint=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+let hintDone=false;
+function drawOpeningHint(){
+  if(hintDone||active||flock.length||time<.12)return;
+  if(time>=4.18){hintDone=true;return}
+  const t=clamp((time-.48)/1.78);
+  const progress=stillHint?1:mix(t,smooth(t),.58);
+  const last=hintLine.length-1,at=progress*last,n=Math.floor(at);
+  const a=hintLine[n],b=hintLine[min(n+1,last)];
+  const tip=project(mix(a[0],b[0],at-n),0,mix(a[1],b[1],at-n));
+  const ink=dye.pale?'#242123':'#fffdf6';
+  const width=clamp(cam.scale*.018,1.75,3.6);
+  const opacity=smooth((time-.12)/.22)*(1-smooth((time-3.54)/.64));
+  g.save();
+  floorMatrix(g);g.clip(rim);screenMatrix(g);
+  g.globalAlpha=.94*opacity;
+  g.lineCap='round';g.lineJoin='round';
+  g.strokeStyle=ink;g.lineWidth=width;
+  g.setLineDash([width*3.05,width*2.66]);
+  g.beginPath();g.moveTo(...project(hintLine[0][0],0,PH));
+  for(let i=1;i<=n;i++)g.lineTo(...project(hintLine[i][0],0,hintLine[i][1]));
+  g.lineTo(...tip);g.stroke();
+  g.restore();
+  if(stillHint||time>2.55)return;
+  // A single moving point matches the tip of the real dashed guide.
+  g.save();screenMatrix(g);
+  g.globalAlpha=opacity*(1-smooth((time-2.26)/.29));
+  g.fillStyle=ink;
+  const size=width*(1.66+.48*sin(PI*clamp((time-.12)/.42)));
+  g.beginPath();g.arc(tip[0],tip[1],size,0,TAU);g.fill();
+  g.restore();
+}
+
 function drawGuide(){
   if(!active)return;
   refreshSplit();
@@ -1915,6 +1957,7 @@ function isPaper(pt) {
   return inside;
 }
 function pressPaper(pt,touch=false) {
+  hintDone=true;
   // Lock even in-flight movement from a preceding orbit or pinch.
   cam.yawGoal=cam.yaw;cam.zoomGoal=cam.zoom;cam.panGoal=cam.pan;
   active={points:[snapEdge(sheet,pt)],length:0,split:null,dirty:false,touch,inside:false,jitter:(touch?8:5)/cam.scale};
@@ -2109,6 +2152,7 @@ function tick(now) {
       layer.getContext('2d').drawImage(stage,0,0);
     }
   }
+  if(!hintDone)drawOpeningHint();
   drawGuide();
   requestAnimationFrame(tick);
 }
